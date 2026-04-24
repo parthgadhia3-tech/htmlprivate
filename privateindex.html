@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>whispr</title>
+<script src="https://cdn.pubnub.com/sdk/javascript/pubnub.7.2.2.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0e0d0c;--surface:#1a1916;--surface2:#232119;
+  --border:#2e2c27;--gold:#c9a96e;--gold-dim:#7a6035;
+  --text:#e8e2d8;--muted:#7a7469;--dim:#4a4843;
+  --sent:#2a2419;--recv:#1e1d1b;
+  --green:#5a9e6e;--red:#c0504a;
+  --r:14px;--rs:8px;
+  --font:'Segoe UI',system-ui,sans-serif;
+  --mono:'Courier New',monospace;
+  --serif:Georgia,serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;overflow:hidden}
+
+/* ── LANDING ── */
+#landing{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;gap:0}
+.logo{font-family:var(--serif);font-size:2.8rem;font-weight:normal;color:var(--gold);letter-spacing:-1px;margin-bottom:4px}
+.tagline{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2.5rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1.5rem 1.75rem;width:100%;max-width:400px}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:8px}
+.id-box{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rs);padding:10px 14px;margin-bottom:16px}
+.id-val{flex:1;font-size:24px;font-weight:700;letter-spacing:.22em;color:var(--gold);font-family:var(--mono)}
+.copy-btn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;padding:6px 12px;font-size:12px;transition:all .15s;white-space:nowrap}
+.copy-btn:hover{color:var(--gold);border-color:var(--gold-dim)}
+.copy-btn.ok{color:var(--green);border-color:var(--green)}
+.or{display:flex;align-items:center;gap:10px;margin:4px 0 16px;color:var(--dim);font-size:12px}
+.or::before,.or::after{content:'';flex:1;height:1px;background:var(--border)}
+.row{display:flex;gap:10px}
+input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rs);color:var(--text);font-size:18px;font-family:var(--mono);letter-spacing:.18em;padding:10px 14px;outline:none;transition:border-color .15s;text-transform:uppercase;width:100%}
+input::placeholder{font-family:var(--font);letter-spacing:0;font-size:13px;color:var(--dim);text-transform:none}
+input:focus{border-color:var(--gold-dim)}
+.btn{background:var(--gold);border:none;border-radius:var(--rs);color:#1a1400;font-size:14px;font-weight:700;padding:10px 20px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{background:#dabb82}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.err{color:var(--red);font-size:12px;margin-top:10px;min-height:16px;line-height:1.4}
+.hint{font-size:11px;color:var(--dim);margin-top:14px;text-align:center;line-height:1.6}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dim);margin-right:5px;transition:background .3s;vertical-align:middle}
+.dot.on{background:var(--green)}
+.dot.spin{background:var(--gold);animation:pulse .8s ease infinite}
+.dot.err{background:var(--red)}
+
+/* ── CHAT ── */
+#chat{display:none;flex-direction:column;height:100vh}
+.hdr{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+.hdr-logo{font-family:var(--serif);font-size:1.15rem;color:var(--gold)}
+.hdr-peer{flex:1;font-size:12px;color:var(--muted);font-family:var(--mono);letter-spacing:.1em}
+.end-btn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;padding:5px 10px;font-size:11px;transition:all .15s}
+.end-btn:hover{border-color:var(--red);color:var(--red)}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:5px;scroll-behavior:smooth}
+.msgs::-webkit-scrollbar{width:4px}
+.msgs::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.grp{display:flex;flex-direction:column;gap:2px;max-width:75%}
+.grp.me{align-self:flex-end;align-items:flex-end}
+.grp.them{align-self:flex-start;align-items:flex-start}
+.bubble{padding:9px 13px;border-radius:14px;font-size:14px;line-height:1.45;word-break:break-word;animation:pop .18s ease}
+.grp.me .bubble{background:var(--sent);border:1px solid #3a3222;border-bottom-right-radius:4px}
+.grp.them .bubble{background:var(--recv);border:1px solid var(--border);border-bottom-left-radius:4px}
+.bubble img{max-width:100%;max-height:260px;border-radius:8px;display:block;cursor:pointer}
+.ts{font-size:10px;color:var(--dim);padding:0 4px}
+.who{font-size:10px;color:var(--dim);padding:0 4px;margin-bottom:1px}
+.sys{align-self:center;font-size:11px;color:var(--dim);background:var(--surface2);padding:3px 12px;border-radius:20px;border:1px solid var(--border);margin:4px 0}
+.typing{display:none;align-self:flex-start;padding:9px 13px;background:var(--recv);border:1px solid var(--border);border-radius:14px;border-bottom-left-radius:4px;gap:4px;align-items:center}
+.typing.show{display:flex;animation:pop .2s ease}
+.td{width:6px;height:6px;background:var(--muted);border-radius:50%;animation:bounce 1.2s ease infinite}
+.td:nth-child(2){animation-delay:.2s}
+.td:nth-child(3){animation-delay:.4s}
+.iarea{padding:10px 14px;background:var(--surface);border-top:1px solid var(--border);display:flex;gap:8px;align-items:flex-end;flex-shrink:0}
+.iwrap{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:20px;display:flex;align-items:flex-end;padding:7px 12px;gap:8px;transition:border-color .15s}
+.iwrap:focus-within{border-color:var(--gold-dim)}
+#ti{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:14px;font-family:var(--font);resize:none;max-height:90px;line-height:1.5;padding:0}
+#ti::placeholder{color:var(--dim)}
+.abtn{background:none;border:none;cursor:pointer;color:var(--muted);padding:1px;display:flex;align-items:center;flex-shrink:0;transition:color .15s;margin-bottom:2px}
+.abtn:hover{color:var(--gold)}
+.sbtn{width:38px;height:38px;background:var(--gold);border:none;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s}
+.sbtn:hover{background:#dabb82}
+.sbtn:active{transform:scale(.93)}
+.prev{display:none;align-items:center;gap:10px;padding:7px 14px;background:var(--surface2);border-top:1px solid var(--border)}
+.prev.show{display:flex}
+.prev img{width:44px;height:44px;object-fit:cover;border-radius:6px}
+.prev span{flex:1;font-size:12px;color:var(--muted)}
+.prev button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:0 4px}
+.prev button:hover{color:var(--red)}
+#lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.9);align-items:center;justify-content:center;z-index:99;cursor:zoom-out}
+#lb.open{display:flex}
+#lb img{max-width:92vw;max-height:92vh;border-radius:8px}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pop{from{opacity:0;transform:scale(.93)}to{opacity:1;transform:scale(1)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
+</style>
+</head>
+<body>
+
+<!-- LANDING -->
+<div id="landing">
+  <div class="logo">whispr</div>
+  <div class="tagline">private · live · for two</div>
+  <div class="card">
+    <div class="lbl">Your Room Code — share with your friend</div>
+    <div class="id-box">
+      <div class="id-val" id="myCode">----</div>
+      <button class="copy-btn" id="copyBtn" onclick="copyCode()">Copy</button>
+    </div>
+    <div class="or">or enter theirs</div>
+    <div class="lbl">Friend's Room Code</div>
+    <div class="row">
+      <input type="text" id="codeIn" placeholder="e.g. RK72AX" maxlength="6" autocomplete="off" spellcheck="false" />
+      <button class="btn" id="joinBtn" onclick="joinRoom()">Join</button>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="hint">
+    <span class="dot spin" id="sdot"></span>
+    <span id="stxt">connecting…</span><br>
+    Both devices need this file open at the same time
+  </div>
+</div>
+
+<!-- CHAT -->
+<div id="chat">
+  <div class="hdr">
+    <div class="hdr-logo">whispr</div>
+    <div class="hdr-peer" id="hdrPeer"></div>
+    <span class="dot on" style="margin-right:4px"></span>
+    <span style="font-size:12px;color:var(--muted);margin-right:10px">live</span>
+    <button class="end-btn" onclick="endChat()">End</button>
+  </div>
+  <div class="msgs" id="msgs">
+    <div class="sys" id="joinMsg"></div>
+  </div>
+  <div class="typing" id="typ">
+    <div class="td"></div><div class="td"></div><div class="td"></div>
+  </div>
+  <div class="prev" id="prev">
+    <img id="prevThumb" src="" alt="" />
+    <span>Image ready to send</span>
+    <button onclick="clearImg()">&#x2715;</button>
+  </div>
+  <div class="iarea">
+    <div class="iwrap">
+      <button class="abtn" onclick="document.getElementById('fi').click()">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+      </button>
+      <textarea id="ti" rows="1" placeholder="Message…" onkeydown="onKey(event)" oninput="resize(this);onType()"></textarea>
+    </div>
+    <button class="sbtn" onclick="send()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="#1a1400" stroke="#1a1400" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+  <input type="file" id="fi" accept="image/*" style="display:none" onchange="onFile(event)" />
+</div>
+
+<div id="lb" onclick="closeLb()"><img id="lbImg" src="" alt="" /></div>
+
+<script>
+// ── CONFIG ──
+// Using PubNub demo keys — free, no signup, works on all devices
+var PUB = 'demo';
+var SUB = 'demo';
+
+var pn, myCode, roomCh, myName, theirName;
+var imgData = null;
+var typing = false;
+var typTimer, typHide;
+
+// ── GENERATE 6-CHAR CODE ──
+function makeCode() {
+  var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var s = '';
+  for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)];
+  return s;
+}
+
+// ── INIT ──
+window.addEventListener('load', function() {
+  if (typeof PubNub === 'undefined') {
+    setS('err', 'PubNub failed to load — check internet');
+    return;
+  }
+  myCode = makeCode();
+  document.getElementById('myCode').textContent = myCode;
+  myName = myCode;
+
+  pn = new PubNub({ publishKey: PUB, subscribeKey: SUB, uuid: myCode });
+  setS('on', 'ready — share your code above');
+});
+
+function setS(cls, txt) {
+  document.getElementById('sdot').className = 'dot ' + cls;
+  document.getElementById('stxt').textContent = txt;
+}
+
+// ── JOIN ROOM ──
+function joinRoom() {
+  var inp = document.getElementById('codeIn').value.trim().toUpperCase();
+  if (!inp) { showErr('Enter your friend\'s code.'); return; }
+  if (inp === myCode) { showErr('That\'s your own code! Enter your friend\'s.'); return; }
+  if (inp.length < 4) { showErr('Code looks too short.'); return; }
+  showErr('');
+
+  // Room channel = sorted combination of both codes so both get same channel
+  var codes = [myCode, inp].sort();
+  roomCh = 'whispr_' + codes[0] + '_' + codes[1];
+  theirName = inp;
+
+  document.getElementById('joinBtn').disabled = true;
+  document.getElementById('joinBtn').textContent = 'Joining…';
+  setS('spin', 'joining…');
+
+  // Subscribe to room
+  pn.addListener({
+    message: function(e) { onMsg(e.message); },
+    status: function(e) {
+      if (e.category === 'PNConnectedCategory') {
+        // Announce presence
+        pn.publish({ channel: roomCh, message: { t: 'join', from: myCode } });
+        openChat();
+      }
+    }
+  });
+  pn.subscribe({ channels: [roomCh] });
+}
+
+// ── YOUR OWN ROOM — wait for friend ──
+function waitInRoom() {
+  roomCh = 'whispr_own_' + myCode;
+  pn.addListener({
+    message: function(e) {
+      var m = e.message;
+      if (m.t === 'join' && m.from !== myCode) {
+        theirName = m.from;
+        // Switch to shared room
+        pn.unsubscribeAll();
+        var codes = [myCode, theirName].sort();
+        roomCh = 'whispr_' + codes[0] + '_' + codes[1];
+        pn.addListener({ message: function(ev) { onMsg(ev.message); } });
+        pn.subscribe({ channels: [roomCh] });
+        pn.publish({ channel: roomCh, message: { t: 'join', from: myCode } });
+        openChat();
+      }
+    }
+  });
+  pn.subscribe({ channels: [roomCh] });
+}
+
+function openChat() {
+  document.getElementById('landing').style.display = 'none';
+  document.getElementById('chat').style.display = 'flex';
+  document.getElementById('hdrPeer').textContent = theirName || '?';
+  document.getElementById('joinMsg').textContent = 'Connected · Room ' + roomCh.slice(-12);
+  document.getElementById('ti').focus();
+}
+
+// ── RECEIVE ──
+function onMsg(m) {
+  if (!m || !m.t) return;
+  if (m.from === myCode) return; // ignore own echo
+
+  if (m.t === 'join') {
+    theirName = m.from;
+    document.getElementById('hdrPeer').textContent = theirName;
+    addSys(m.from + ' joined');
+  } else if (m.t === 'text') {
+    addBubble(m.text, false);
+  } else if (m.t === 'img') {
+    addImg(m.data, false);
+  } else if (m.t === 'typing') {
+    showTyping();
+  } else if (m.t === 'stop') {
+    hideTyping();
+  } else if (m.t === 'bye') {
+    addSys('Friend left the chat');
+    document.getElementById('ti').disabled = true;
+    document.getElementById('ti').placeholder = 'Chat ended';
+  }
+}
+
+// ── SEND ──
+function send() {
+  var ti = document.getElementById('ti');
+  var txt = ti.value.trim();
+
+  if (imgData) {
+    publish({ t: 'img', data: imgData, from: myCode });
+    addImg(imgData, true);
+    clearImg();
+    if (txt) { publish({ t: 'text', text: txt, from: myCode }); addBubble(txt, true); }
+    ti.value = ''; resize(ti); return;
+  }
+  if (!txt) return;
+  publish({ t: 'text', text: txt, from: myCode });
+  addBubble(txt, true);
+  publish({ t: 'stop', from: myCode });
+  typing = false;
+  ti.value = ''; resize(ti); ti.focus();
+}
+
+function publish(msg) {
+  if (!pn || !roomCh) return;
+  pn.publish({ channel: roomCh, message: msg });
+}
+
+function onKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+}
+
+function onType() {
+  if (!typing) { typing = true; publish({ t: 'typing', from: myCode }); }
+  clearTimeout(typTimer);
+  typTimer = setTimeout(function() {
+    typing = false; publish({ t: 'stop', from: myCode });
+  }, 2000);
+}
+
+// ── UI HELPERS ──
+function addBubble(text, mine) {
+  hideTyping();
+  var msgs = document.getElementById('msgs');
+  var g = document.createElement('div');
+  g.className = 'grp ' + (mine ? 'me' : 'them');
+  if (!mine) {
+    var w = document.createElement('div');
+    w.className = 'who'; w.textContent = theirName || 'them';
+    g.appendChild(w);
+  }
+  var b = document.createElement('div');
+  b.className = 'bubble'; b.textContent = text;
+  g.appendChild(b);
+  var t = document.createElement('div');
+  t.className = 'ts'; t.textContent = now();
+  g.appendChild(t);
+  msgs.appendChild(g); scrollBot();
+}
+
+function addImg(data, mine) {
+  hideTyping();
+  var msgs = document.getElementById('msgs');
+  var g = document.createElement('div');
+  g.className = 'grp ' + (mine ? 'me' : 'them');
+  var b = document.createElement('div');
+  b.className = 'bubble'; b.style.padding = '4px';
+  var img = document.createElement('img');
+  img.src = data;
+  (function(d) { img.onclick = function() { openLb(d); }; })(data);
+  b.appendChild(img); g.appendChild(b);
+  var t = document.createElement('div');
+  t.className = 'ts'; t.textContent = now();
+  g.appendChild(t);
+  msgs.appendChild(g); scrollBot();
+}
+
+function addSys(txt) {
+  var el = document.createElement('div');
+  el.className = 'sys'; el.textContent = txt;
+  document.getElementById('msgs').appendChild(el); scrollBot();
+}
+
+function showTyping() {
+  document.getElementById('typ').className = 'typing show'; scrollBot();
+  clearTimeout(typHide);
+  typHide = setTimeout(hideTyping, 3500);
+}
+function hideTyping() { document.getElementById('typ').className = 'typing'; }
+
+function onFile(e) {
+  var f = e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function(ev) {
+    var img = new Image();
+    img.onload = function() {
+      var MAX = 800, w = img.width, h = img.height;
+      if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; }
+      if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; }
+      var cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      imgData = cv.toDataURL('image/jpeg', 0.65);
+      document.getElementById('prevThumb').src = imgData;
+      document.getElementById('prev').className = 'prev show';
+    };
+    img.src = ev.target.result;
+  };
+  r.readAsDataURL(f); e.target.value = '';
+}
+
+function clearImg() {
+  imgData = null;
+  document.getElementById('prev').className = 'prev';
+}
+
+function endChat() {
+  if (confirm('End this chat?')) {
+    publish({ t: 'bye', from: myCode });
+    if (pn) pn.unsubscribeAll();
+    location.reload();
+  }
+}
+
+function copyCode() {
+  var btn = document.getElementById('copyBtn');
+  navigator.clipboard.writeText(myCode).then(function() {
+    btn.textContent = 'Copied!'; btn.className = 'copy-btn ok';
+    setTimeout(function() { btn.textContent = 'Copy'; btn.className = 'copy-btn'; }, 2000);
+  }).catch(function() {
+    var ta = document.createElement('textarea');
+    ta.value = myCode; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    btn.textContent = 'Copied!';
+    setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
+  });
+}
+
+function openLb(src) { document.getElementById('lbImg').src = src; document.getElementById('lb').className = 'open'; }
+function closeLb() { document.getElementById('lb').className = ''; }
+function resize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 90) + 'px'; }
+function scrollBot() { var el = document.getElementById('msgs'); setTimeout(function() { el.scrollTop = el.scrollHeight; }, 40); }
+function now() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+function showErr(m) { document.getElementById('err').textContent = m; }
+
+document.getElementById('codeIn').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') joinRoom();
+});
+</script>
+</body>
+</html>
